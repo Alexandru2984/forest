@@ -12,6 +12,7 @@ Live: [forest.micutu.com](https://forest.micutu.com). [Product roadmap](docs/ROA
 - Search repository names, descriptions and topics. Combine language, star, creation/push date, fork and archive filters.
 - Sort by recent push, stars, name, creation date or number of sampled commits. Switch grid/list layouts and load more projects.
 - Repository details, topics, canonical GitHub links and recent commit samples. Metadata-only repositories remain visible.
+- Compare two public GitHub profiles by repository totals, stars, forks, archive status, latest push and primary-language distribution. Each profile shows its own retrieval coverage, snapshot time and available budget estimate. Open either forest from the comparison.
 - Favorites stored only on this device, public share links and filtered JSON/CSV exports with spreadsheet formula neutralization.
 - Optional public-read tokens stay in memory. Tokens are never persisted, shared or exported. Old session token entries are removed.
 
@@ -19,7 +20,7 @@ This is a snapshot explorer, not a full contribution-history service. It returns
 
 ## Run locally
 
-Use Node 24+ for checks and a current Go toolchain. `go.mod` requires Go 1.26.10 or later and selects Go 1.27.3; standard Go toolchain auto-download handles the selection without replacing your global installation.
+Use Node 24+ for checks and a current Go toolchain. `go.mod` requires Go 1.26.10 or later and selects Go 1.27.5; standard Go toolchain auto-download handles the selection without replacing your global installation.
 
 ```sh
 npm ci --ignore-scripts
@@ -65,11 +66,14 @@ See [deploy/code-forest.env.example](deploy/code-forest.env.example). Environmen
 - `GET /health`: liveness, `{ "status": "ok" }`.
 - `GET /api/`: service description and version. `/` serves the application.
 - `GET /api/github?user=octocat`: array of public repository metadata and recent commit samples. `/github` is a compatibility alias.
+- `GET /api/github?user=octocat&mode=metadata`: the same repository schema with empty commit arrays and `not_sampled` status. Comparison uses this mode for each profile, sequentially, with at most five repository-list calls per profile and zero commit requests. Valid full snapshots can satisfy metadata requests from the same credential-bound cache; metadata-only results cannot satisfy a full forest request.
 - Optional `Authorization: Bearer <public-read-token>` raises the available GitHub budget.
 
 Each repository includes name, full name, canonical URL, language, description, topics, stars, forks, open issues, fork/archive flags, timestamps, `commits`, and `commit_status` (`sampled`, `empty`, `not_sampled` or `unavailable`). Arrays are never `null`. Results retain upstream push order before client sorting.
 
 Coverage headers: `X-Forest-Sampled`, `X-Forest-Failed`, `X-Forest-Truncated`, `X-Forest-Fetched-At`, `X-Forest-Cache`. `X-GitHub-RateLimit-Remaining` is an estimate after scheduling commit requests, not a reservation against other users of the same GitHub quota. At a five-page boundary `Truncated` is conservative: there may be exactly 500 repositories.
+
+Comparison totals include all retrieved public repositories, including forks and archived repositories, independent of the current forest filters. Language shares use each profile's own retrieved repository count. The eight most represented languages across both profiles are shown separately, with remaining categories grouped together. A truncated snapshot is explicitly labeled, and a failed profile is shown as unavailable while successful results remain readable. Closing the comparison cancels its pending requests.
 
 Errors have `{ "error": { "code": "…", "message": "…" } }`: 400 invalid input, 401 rejected token, 403 denied origin/upstream access, 404 user missing, 405 method, 429 quota/rate limit, 502 upstream error, 503 admission full, 504 total deadline. Retryable overload/quota errors include `Retry-After` where available. A proxy can also return its own error response.
 

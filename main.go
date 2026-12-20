@@ -395,26 +395,48 @@ func handleGitHub(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := strings.ToLower(users[0])
+	modes, hasMode := r.URL.Query()["mode"]
+	if hasMode && (len(modes) != 1 || modes[0] != "metadata") {
+		apiError(w, 400, "invalid_mode", "The optional 'mode' parameter must be 'metadata'.")
+		return
+	}
+	metadataOnly := hasMode
 	token := r.Header.Get("Authorization")
 	if len(r.Header.Values("Authorization")) > 1 || (token != "" && (len(token) > 255 || !validTokenRegex.MatchString(token))) {
 		apiError(w, 400, "invalid_token", "Invalid 'Authorization' header format")
 		return
 	}
-	cacheKey := user
+	fullKey := user
 	if token != "" {
-		cacheKey += fmt.Sprintf("_%x", sha256.Sum256([]byte(token)))
+		fullKey += fmt.Sprintf("_%x", sha256.Sum256([]byte(token)))
 	}
 	if token == "" && cfg.GitHubToken != "" {
 		token = "Bearer " + cfg.GitHubToken
 	}
-	if s, ok := cachedSnapshot(cacheKey); ok {
+	cacheKey, commitBudget := fullKey, cfg.MaxCommitRepos
+	if metadataOnly {
+		cacheKey += ":metadata"
+		commitBudget = 0
+	}
+	lookup := func() (Snapshot, bool) {
+		if s, ok := cachedSnapshot(cacheKey); ok {
+			return s, true
+		}
+		if metadataOnly {
+			if s, ok := cachedSnapshot(fullKey); ok {
+				return metadataSnapshot(s), true
+			}
+		}
+		return Snapshot{}, false
+	}
+	if s, ok := lookup(); ok {
 		writeSnapshot(w, s, "hit")
 		return
 	}
 
 	flightGroupMutex.Lock()
 	// Close the race between an initial cache read and a completed leader.
-	if s, ok := cachedSnapshot(cacheKey); ok {
+	if s, ok := lookup(); ok {
 		flightGroupMutex.Unlock()
 		writeSnapshot(w, s, "hit")
 		return
@@ -449,7 +471,7 @@ func handleGitHub(w http.ResponseWriter, r *http.Request) {
 	}()
 	ctx, cancel := context.WithTimeout(r.Context(), cfg.FetchTimeout)
 	defer cancel()
-	call.snapshot, call.err = fetchGitHubSnapshot(ctx, user, token)
+	call.snapshot, call.err = fetchGitHubSnapshot(ctx, user, token, commitBudget)
 	if call.err == nil {
 		cacheMutex.Lock()
 		now := time.Now()
@@ -471,6 +493,16 @@ func cachedSnapshot(key string) (Snapshot, bool) {
 	defer cacheMutex.RUnlock()
 	s, ok := cache[key]
 	return s.Snapshot, ok && time.Now().Before(s.ExpiresAt)
+}
+func metadataSnapshot(s Snapshot) Snapshot {
+	// Copy the repository slice before removing samples from a cached forest.
+	s.Repos = append([]RepoInfo{}, s.Repos...)
+	s.Sampled, s.Failed = 0, 0
+	for i := range s.Repos {
+		s.Repos[i].CommitStatus = "not_sampled"
+		s.Repos[i].Commits = []CommitInfo{}
+	}
+	return s
 }
 func evictEarliest() {
 	var key string
@@ -589,7 +621,7 @@ func decodeBounded(body io.Reader, limit int64, target any) error {
 	}
 	return json.Unmarshal(data, target)
 }
-func fetchGitHubSnapshot(ctx context.Context, username, token string) (Snapshot, error) {
+func fetchGitHubSnapshot(ctx context.Context, username, token string, maxCommitRepos int) (Snapshot, error) {
 	snapshot := Snapshot{Repos: []RepoInfo{}, FetchedAt: time.Now()}
 	for page := 1; page <= 5; page++ {
 		endpoint := fmt.Sprintf("https://api.github.com/users/%s/repos?per_page=100&page=%d&sort=pushed&type=owner", url.PathEscape(username), page)
@@ -625,7 +657,7 @@ func fetchGitHubSnapshot(ctx context.Context, username, token string) (Snapshot,
 			snapshot.Truncated = true
 		}
 	}
-	budget := min(cfg.MaxCommitRepos, len(snapshot.Repos))
+	budget := min(maxCommitRepos, len(snapshot.Repos))
 	if remaining, err := strconv.Atoi(snapshot.RateRemaining); err == nil {
 		budget = min(budget, max(0, remaining-2))
 	}

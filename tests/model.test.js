@@ -9,6 +9,8 @@ import {
     normalizeRepos,
     filterRepos,
     summarize,
+    summarizeProfile,
+    comparisonLanguages,
     filtersFromURL,
     shareURL,
     exportCSV,
@@ -19,6 +21,72 @@ const repos = normalizeRepos(
         await readFile(new URL("../public/data/demo.json", import.meta.url)),
     ),
 );
+test("profile summaries count repository metadata and language shares independently", () => {
+    const left = normalizeRepos([
+        {
+            full_name: "first/one",
+            language: "Go",
+            stars: 10,
+            forks: 3,
+            pushed_at: "2025-01-01T00:00:00Z",
+        },
+        {
+            full_name: "first/two",
+            language: "Go",
+            stars: 5,
+            forks: 2,
+            fork: true,
+            archived: true,
+        },
+        { full_name: "first/three", pushed_at: "2026-01-01T00:00:00Z" },
+    ]);
+    const right = normalizeRepos([
+        { full_name: "second/one", language: "Go", stars: 1 },
+        { full_name: "second/two", language: "Rust", stars: 2 },
+    ]);
+    const first = summarizeProfile(left),
+        second = summarizeProfile(right);
+    assert.deepEqual(
+        [
+            first.repos,
+            first.stars,
+            first.forks,
+            first.forked,
+            first.archived,
+            first.languageCount,
+            first.latestPush,
+        ],
+        [3, 15, 5, 1, 1, 1, Date.parse("2026-01-01T00:00:00Z")],
+    );
+    assert.deepEqual(comparisonLanguages(first.languages, second.languages), [
+        { language: "Go", counts: [2, 1] },
+        { language: "Rust", counts: [0, 1] },
+        { language: "Unknown", counts: [1, 0] },
+    ]);
+    assert.equal(summarizeProfile([]).languageCount, 0);
+    assert.deepEqual(comparisonLanguages(new Map(), new Map()), []);
+});
+
+test("language comparison groups remaining languages without losing repository counts", () => {
+    const left = new Map(
+        Array.from({ length: 10 }, (_, i) => [`L${i}`, i + 1]),
+    );
+    const right = new Map([
+        ["L0", 3],
+        ["L1", 6],
+        ["L10", 2],
+    ]);
+    const rows = comparisonLanguages(left, right);
+    assert.equal(rows.length, 9);
+    assert.equal(rows.at(-1).language, "Other languages (3)");
+    assert.deepEqual(
+        rows.reduce(
+            (totals, row) => totals.map((n, i) => n + row.counts[i]),
+            [0, 0],
+        ),
+        [55, 11],
+    );
+});
 test("GitHub usernames and links cannot escape their canonical host", () => {
     for (const user of ["octocat", "a", "a-1", "X".repeat(39)])
         assert.ok(validUser(user));

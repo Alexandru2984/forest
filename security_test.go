@@ -68,6 +68,104 @@ func TestCredentialCacheIsolationAndHeaders(t *testing.T) {
 		t.Fatalf("cache isolation failed: %d calls", calls.Load())
 	}
 }
+
+func TestMetadataModeSkipsCommitsAndSeparatesCacheEntries(t *testing.T) {
+	var lists, commits atomic.Int32
+	isolateAPI(t, func(r *http.Request) (*http.Response, error) {
+		if strings.HasPrefix(r.URL.Path, "/users/") {
+			lists.Add(1)
+			resp := githubResponse(200, oneRepo)
+			resp.Header.Set("X-RateLimit-Remaining", "20")
+			return resp, nil
+		}
+		commits.Add(1)
+		return githubResponse(200, `[{"sha":"abcdef0123456789","commit":{"message":"Hello"}}]`), nil
+	})
+	cfg.MaxCommitRepos = 1
+	request := func(mode, token string) (*httptest.ResponseRecorder, []RepoInfo) {
+		req := httptest.NewRequest("GET", "/api/github?user=octocat"+mode, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		handleGitHub(rec, req)
+		var repos []RepoInfo
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &repos) != nil || len(repos) != 1 {
+			t.Fatalf("unexpected response: %d %s", rec.Code, rec.Body.String())
+		}
+		return rec, repos
+	}
+	meta, repos := request("&mode=metadata", "first")
+	if lists.Load() != 1 || commits.Load() != 0 || meta.Header().Get("X-Forest-Sampled") != "0" || meta.Header().Get("X-GitHub-RateLimit-Remaining") != "20" || repos[0].CommitStatus != "not_sampled" || len(repos[0].Commits) != 0 {
+		t.Fatal("metadata mode spent commit quota or returned samples")
+	}
+	hit, _ := request("&mode=metadata", "first")
+	if hit.Header().Get("X-Forest-Cache") != "hit" || lists.Load() != 1 {
+		t.Fatal("metadata cache was not reused")
+	}
+	full, repos := request("", "first")
+	if lists.Load() != 2 || commits.Load() != 1 || full.Header().Get("X-Forest-Sampled") != "1" || len(repos[0].Commits) != 1 {
+		t.Fatal("metadata cache replaced the full forest")
+	}
+	request("", "second")
+	reused, repos := request("&mode=metadata", "second")
+	if lists.Load() != 3 || commits.Load() != 2 || reused.Header().Get("X-Forest-Cache") != "hit" || reused.Header().Get("X-Forest-Sampled") != "0" || len(repos[0].Commits) != 0 {
+		t.Fatal("comparison did not reuse the credential-bound full cache without samples")
+	}
+	_, repos = request("", "second")
+	if len(repos[0].Commits) != 1 || repos[0].CommitStatus != "sampled" {
+		t.Fatal("metadata response mutated the cached forest")
+	}
+	request("&mode=metadata", "third")
+	if lists.Load() != 4 || commits.Load() != 2 {
+		t.Fatal("metadata cache crossed credential boundaries")
+	}
+}
+
+func TestMetadataModeValidation(t *testing.T) {
+	isolateAPI(t, func(r *http.Request) (*http.Response, error) {
+		t.Error("invalid mode reached GitHub")
+		return nil, fmt.Errorf("unexpected request")
+	})
+	for _, query := range []string{"&mode=", "&mode=other", "&mode=metadata&mode=metadata"} {
+		rec := httptest.NewRecorder()
+		handleGitHub(rec, httptest.NewRequest("GET", "/api/github?user=octocat"+query, nil))
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), "invalid_mode") {
+			t.Fatalf("invalid mode response: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestMetadataModePreservesPaginationLimitAndCoverage(t *testing.T) {
+	calls := 0
+	isolateAPI(t, func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Path != "/users/octocat/repos" || r.URL.Query().Get("page") != fmt.Sprint(calls) || calls > 5 {
+			t.Errorf("unexpected metadata request: %s", r.URL.Path)
+			return nil, fmt.Errorf("unexpected request")
+		}
+		repos := make([]RawRepo, 100)
+		for i := range repos {
+			name := fmt.Sprintf("repo-%d-%d", calls, i)
+			repos[i] = RawRepo{Name: name, FullName: "octocat/" + name}
+		}
+		body, err := json.Marshal(repos)
+		if err != nil {
+			return nil, err
+		}
+		resp := githubResponse(200, string(body))
+		resp.Header.Set("X-RateLimit-Remaining", fmt.Sprint(60-calls))
+		return resp, nil
+	})
+	cfg.MaxCommitRepos = 60
+	rec := httptest.NewRecorder()
+	handleGitHub(rec, httptest.NewRequest("GET", "/api/github?user=octocat&mode=metadata", nil))
+	var repos []RepoInfo
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &repos) != nil || len(repos) != 500 || calls != 5 {
+		t.Fatalf("metadata pagination returned %d repositories in %d calls (status %d)", len(repos), calls, rec.Code)
+	}
+	if rec.Header().Get("X-Forest-Truncated") != "true" || rec.Header().Get("X-Forest-Sampled") != "0" || rec.Header().Get("X-GitHub-RateLimit-Remaining") != "55" {
+		t.Fatal("metadata coverage or quota headers were incorrect")
+	}
+}
 func TestFollowerCancellation(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	isolateAPI(t, func(r *http.Request) (*http.Response, error) {
@@ -151,7 +249,7 @@ func TestRepoOrderPrivacyAndCoverage(t *testing.T) {
 		return githubResponse(200, `[{"sha":"abcdef0123456789","html_url":"https://evil.example/","commit":{"message":"Hello\nBody","author":{"date":"2026-01-01T00:00:00Z"}}}]`), nil
 	})
 	cfg.MaxCommitRepos = 2
-	snapshot, err := fetchGitHubSnapshot(context.Background(), "octocat", "Bearer public")
+	snapshot, err := fetchGitHubSnapshot(context.Background(), "octocat", "Bearer public", cfg.MaxCommitRepos)
 	if err != nil {
 		t.Fatal(err)
 	}

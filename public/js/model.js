@@ -169,6 +169,51 @@ export function summarize(repos) {
     }
     return { repos: repos.length, stars, commits, languages };
 }
+export function summarizeProfile(repos) {
+    const summary = summarize(repos);
+    let forks = 0,
+        forked = 0,
+        archived = 0,
+        latestPush = 0;
+    for (const repo of repos) {
+        forks += repo.forks;
+        if (repo.fork) forked++;
+        if (repo.archived) archived++;
+        latestPush = Math.max(latestPush, timestamp(repo.pushed_at));
+    }
+    return {
+        ...summary,
+        forks,
+        forked,
+        archived,
+        latestPush,
+        languageCount:
+            summary.languages.size - Number(summary.languages.has("Unknown")),
+    };
+}
+export function comparisonLanguages(left, right) {
+    const rows = [...new Set([...left.keys(), ...right.keys()])]
+        .map((language) => ({
+            language,
+            counts: [left.get(language) || 0, right.get(language) || 0],
+        }))
+        .sort(
+            (a, b) =>
+                b.counts[0] + b.counts[1] - a.counts[0] - a.counts[1] ||
+                a.language.localeCompare(b.language),
+        );
+    if (rows.length <= 8) return rows;
+    const rest = rows.slice(8);
+    return [
+        ...rows.slice(0, 8),
+        {
+            language: `Other languages (${rest.length})`,
+            counts: [0, 1].map((i) =>
+                rest.reduce((sum, row) => sum + row.counts[i], 0),
+            ),
+        },
+    ];
+}
 export function filtersFromURL(search) {
     const p = new URLSearchParams(search),
         filters = defaultFilters();

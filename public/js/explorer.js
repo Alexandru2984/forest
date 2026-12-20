@@ -11,6 +11,8 @@ import {
     shareURL,
     exportCSV,
 } from "./model.js";
+import { fetchProfileSnapshot, validToken } from "./github.js";
+import { setupComparison } from "./comparison.js";
 
 const $ = (id) => document.getElementById(id);
 const compact = new Intl.NumberFormat("en", {
@@ -458,7 +460,7 @@ async function loadProfile(user) {
         return;
     }
     const token = $("token").value.trim();
-    if (token && !/^[a-z\d_.-]{1,248}$/i.test(token)) {
+    if (!validToken(token)) {
         status(
             "The token format looks invalid. Clear it or use a GitHub public-read token.",
             "error",
@@ -477,44 +479,17 @@ async function loadProfile(user) {
         "loading",
     );
     try {
-        const headers = token ? { Authorization: `Bearer ${token}` } : {};
-        const response = await fetch(
-            `/api/github?user=${encodeURIComponent(user)}`,
-            {
-                headers,
-                signal: request.signal,
-                cache: "no-store",
-                credentials: "omit",
-                redirect: "error",
-                referrerPolicy: "no-referrer",
-            },
+        const { repos, meta } = await fetchProfileSnapshot(
+            user,
+            token,
+            request.signal,
         );
-        if (!response.ok) {
-            let message = "GitHub is temporarily unavailable. Please retry.";
-            try {
-                const body = await response.json();
-                if (typeof body?.error?.message === "string")
-                    message = body.error.message.slice(0, 250);
-            } catch {
-                /* Non-JSON proxy errors have a stable fallback. */
-            }
-            const retry = response.headers.get("Retry-After");
-            if (response.status === 429 && retry && /^\d+$/.test(retry))
-                message += ` Retry in about ${Math.ceil(Number(retry) / 60)} minute(s).`;
-            throw new Error(message);
-        }
-        const repos = normalizeRepos(await response.json());
         if (generation !== state.generation) return;
         state.repos = repos;
         state.user = user;
         state.demo = false;
         state.limit = 24;
-        state.meta = {
-            cache: response.headers.get("X-Forest-Cache"),
-            remaining: response.headers.get("X-GitHub-RateLimit-Remaining"),
-            truncated: response.headers.get("X-Forest-Truncated") === "true",
-            fetchedAt: response.headers.get("X-Forest-Fetched-At"),
-        };
+        state.meta = meta;
         setProfile();
         status(
             repos.length
@@ -671,6 +646,15 @@ $("guide-demo").addEventListener("click", () => {
     $("demo-button").click();
 });
 $("help-button").addEventListener("click", () => $("help-dialog").showModal());
+setupComparison({
+    currentUser: () => (state.demo ? "" : state.user),
+    token: () => $("token").value.trim(),
+    explore: (user) => {
+        $("username").value = user;
+        state.filters = defaultFilters();
+        loadProfile(user);
+    },
+});
 for (const dialog of document.querySelectorAll("dialog")) {
     dialog
         .querySelector(".dialog-close")

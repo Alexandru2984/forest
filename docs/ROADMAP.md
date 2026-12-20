@@ -1,6 +1,6 @@
 # Code Forest product roadmap
 
-Updated: 2026-11-05. Work is delivered in separate commits under the repository owner's existing Git identity, with no generated attribution or coauthor trailers.
+Updated: 2026-12-21. Work is delivered in separate commits under the repository owner's existing Git identity, with no generated attribution or coauthor trailers.
 
 ## Delivery sequence
 
@@ -14,7 +14,6 @@ Updated: 2026-11-05. Work is delivered in separate commits under the repository 
 
 ## Next product iterations
 
-- Compare two public profiles with clear, quota-aware summaries.
 - Timeline playback from real commit timestamps, with transparent sampling limits.
 - Import/export a local public snapshot for presentations and classrooms.
 - Multiple visual themes, camera tours and share cards with selected repository highlights.
@@ -22,6 +21,15 @@ Updated: 2026-11-05. Work is delivered in separate commits under the repository 
 - Self-hosted operational dashboard: latency, cache efficiency and upstream budget, without tokens or visitor identifiers in metrics.
 - Accessibility and performance budgets on representative low-end devices.
 - Localization, onboarding experiments and opt-in product analytics after the core experience is reliable.
+
+## Profile comparison
+
+The comparison dialog supports two independently validated public usernames, exact
+metadata totals, a shared language breakdown, independent truncation and freshness
+labels, and direct navigation to either forest. Metadata-only requests skip commit
+sampling and reuse a compatible cached full snapshot. The existing credential
+boundaries, per-profile pagination limits, total deadlines and admission controls
+apply. The feature supports partial results and cancels pending requests when closed.
 
 ## Acceptance criteria
 
