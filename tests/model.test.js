@@ -11,16 +11,212 @@ import {
     summarize,
     summarizeProfile,
     comparisonLanguages,
+    commitDay,
+    sampleTimeline,
+    dayMilliseconds,
     filtersFromURL,
     shareURL,
     exportCSV,
     csvCell,
 } from "../public/js/model.js";
+import {
+    maxSnapshotBytes,
+    parseSnapshot,
+    serializeSnapshot,
+} from "../public/js/snapshots.js";
 const repos = normalizeRepos(
     JSON.parse(
         await readFile(new URL("../public/data/demo.json", import.meta.url)),
     ),
 );
+test("timeline groups real timestamps into UTC sample days and excludes undated samples", () => {
+    const repo = (name, dates) => ({
+        full_name: `octocat/${name}`,
+        name,
+        commits: dates.map((date) => ({ date })),
+    });
+    const collection = [
+        repo("first", [
+            "2026-01-03T12:00:00Z",
+            "2026-01-02T00:30:00+02:00",
+            "2026-02-31T12:00:00Z",
+            "",
+        ]),
+        repo("second", ["2026-01-01T23:59:59Z", "2026-01-03T09:00:00Z"]),
+        repo("metadata", []),
+    ];
+    const timeline = sampleTimeline(collection);
+    assert.deepEqual(
+        [timeline.dated, timeline.undated, timeline.datedRepos],
+        [4, 2, 2],
+    );
+    assert.deepEqual(
+        timeline.steps.map((step) => [
+            new Date(step.day * dayMilliseconds).toISOString().slice(0, 10),
+            step.count,
+            step.cumulative,
+        ]),
+        [
+            ["2026-01-01", 2, 2],
+            ["2026-01-03", 2, 4],
+        ],
+    );
+    assert.deepEqual(
+        timeline.steps[0].repositories.map(({ repo, count }) => [
+            repo.name,
+            count,
+        ]),
+        [
+            ["first", 1],
+            ["second", 1],
+        ],
+    );
+    assert.equal(commitDay("2026-01-02"), null);
+    assert.equal(commitDay("2026-01-01T24:00:00Z"), null);
+    assert.equal(sampleTimeline([repo("empty", [])]).steps.length, 0);
+});
+
+test("versioned snapshots round-trip visible repositories and retain original source coverage", () => {
+    const visible = repos.slice(0, 2);
+    const json = serializeSnapshot({
+        profile: "demo",
+        demo: true,
+        repos: visible,
+        sourceCount: repos.length,
+        truncated: false,
+        capturedAt: "2026-11-04T12:00:00Z",
+    });
+    const snapshot = parseSnapshot(json);
+    assert.equal(snapshot.format, "code-forest-snapshot-v1");
+    assert.equal(snapshot.source_count, repos.length);
+    assert.equal(snapshot.truncated, false);
+    assert.equal(snapshot.captured_at, "2026-11-04T12:00:00.000Z");
+    assert.deepEqual(snapshot.repos, visible);
+    const exported = parseSnapshot(
+        serializeSnapshot({
+            profile: snapshot.profile,
+            demo: snapshot.demo,
+            repos: snapshot.repos.slice(0, 1),
+            sourceCount: snapshot.source_count,
+            truncated: snapshot.truncated,
+            capturedAt: snapshot.captured_at,
+        }),
+    );
+    assert.equal(exported.source_count, repos.length);
+    assert.deepEqual(exported.repos, visible.slice(0, 1));
+    assert.equal(exported.captured_at, snapshot.captured_at);
+});
+
+test("legacy exports can be reopened without inventing original coverage", () => {
+    const legacy = {
+        profile: "demo",
+        demo: true,
+        exported_at: "2026-11-04T12:00:00Z",
+        coverage: "Sampled history",
+        repos: repos.slice(0, 1),
+        token: "discard-this-field",
+    };
+    const snapshot = parseSnapshot(JSON.stringify(legacy));
+    assert.equal(snapshot.source_count, null);
+    assert.equal(snapshot.truncated, null);
+    assert.equal(snapshot.captured_at, "2026-11-04T12:00:00.000Z");
+    assert.deepEqual(snapshot.repos, legacy.repos);
+    assert.ok(!JSON.stringify(snapshot).includes("discard-this-field"));
+});
+
+test("snapshot validation rejects corrupt files, mixed profiles and collections outside resource limits", () => {
+    const base = {
+        format: "code-forest-snapshot-v1",
+        profile: "demo",
+        demo: true,
+        exported_at: "2026-11-04T12:00:00Z",
+        repos: [repos[0]],
+    };
+    const malformed = [
+        { ...base, format: "unsupported" },
+        { ...base, profile: "octocat" },
+        { ...base, exported_at: "invalid" },
+        { ...base, source_count: 0 },
+        { ...base, truncated: "false" },
+        { ...base, repos: [{ ...repos[0], private: true }] },
+        { ...base, repos: [{ ...repos[0], full_name: "other/canopy" }] },
+        { ...base, repos: [repos[0], repos[0]] },
+        {
+            ...base,
+            repos: [
+                {
+                    ...repos[0],
+                    commits: [
+                        {
+                            ...repos[0].commits[0],
+                            url: "https://example.com/commit/abcdef0",
+                        },
+                    ],
+                },
+            ],
+        },
+        {
+            ...base,
+            repos: [
+                { ...repos[0], commits: Array(21).fill(repos[0].commits[0]) },
+            ],
+        },
+        { ...base, repos: Array(501).fill(repos[0]) },
+    ];
+    for (const value of malformed)
+        assert.throws(() => parseSnapshot(JSON.stringify(value)));
+    assert.throws(() => parseSnapshot("not JSON"), /valid JSON/);
+    assert.throws(
+        () => parseSnapshot("x".repeat(maxSnapshotBytes + 1)),
+        /12 MiB/,
+    );
+    assert.equal(
+        parseSnapshot(JSON.stringify({ ...base, repos: [] })).repos.length,
+        0,
+    );
+});
+test("the supported maximum snapshot preserves all 500 repositories and 1,200 samples", () => {
+    const makeRepository = (index, samples) => {
+        const name = `demo/repository-${index}`;
+        return {
+            full_name: name,
+            commit_status: samples ? "sampled" : "not_sampled",
+            commits: Array.from({ length: samples }, (_, i) => ({
+                hash: i.toString(16).padStart(7, "0"),
+                url: `https://github.com/${name}/commit/${i.toString(16).padStart(40, "0")}`,
+                date: "2026-01-01T12:00:00Z",
+            })),
+        };
+    };
+    const full = Array.from({ length: 500 }, (_, i) =>
+        makeRepository(i, i < 60 ? 20 : 0),
+    );
+    const snapshot = parseSnapshot(
+        serializeSnapshot({
+            profile: "demo",
+            demo: true,
+            repos: full,
+            sourceCount: 500,
+            truncated: true,
+        }),
+    );
+    assert.equal(snapshot.repos.length, 500);
+    assert.equal(summarize(snapshot.repos).commits, 1200);
+    assert.equal(snapshot.truncated, true);
+    full[60] = makeRepository(60, 1);
+    assert.throws(
+        () =>
+            serializeSnapshot({
+                profile: "demo",
+                demo: true,
+                repos: full,
+                sourceCount: 500,
+                truncated: true,
+            }),
+        /1,200 commit samples/,
+    );
+});
+
 test("profile summaries count repository metadata and language shares independently", () => {
     const left = normalizeRepos([
         {

@@ -169,6 +169,69 @@ export function summarize(repos) {
     }
     return { repos: repos.length, stars, commits, languages };
 }
+export const dayMilliseconds = 86400000;
+export function commitDay(value) {
+    if (
+        typeof value !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+            value,
+        ) ||
+        Number(value.slice(11, 13)) >= 24
+    )
+        return null;
+    const time = Date.parse(value),
+        calendar = Date.parse(`${value.slice(0, 10)}T00:00:00Z`);
+    if (
+        !Number.isFinite(time) ||
+        !Number.isFinite(calendar) ||
+        new Date(calendar).toISOString().slice(0, 10) !== value.slice(0, 10)
+    )
+        return null;
+    return Math.floor(time / dayMilliseconds);
+}
+export function sampleTimeline(repos) {
+    const days = new Map(),
+        datedRepos = new Set();
+    let undated = 0,
+        dated = 0;
+    for (const repo of repos) {
+        for (const commit of repo.commits) {
+            const day = commitDay(commit.date);
+            if (day === null) {
+                undated++;
+                continue;
+            }
+            dated++;
+            datedRepos.add(repo.full_name);
+            if (!days.has(day))
+                days.set(day, { day, count: 0, repositories: new Map() });
+            const entry = days.get(day);
+            entry.count++;
+            const previous = entry.repositories.get(repo.full_name);
+            entry.repositories.set(repo.full_name, {
+                repo,
+                count: (previous?.count || 0) + 1,
+            });
+        }
+    }
+    let cumulative = 0;
+    const steps = [...days.values()]
+        .sort((a, b) => a.day - b.day)
+        .map((entry) => {
+            cumulative += entry.count;
+            return {
+                day: entry.day,
+                count: entry.count,
+                cumulative,
+                repositories: [...entry.repositories.values()].sort(
+                    (a, b) =>
+                        b.count - a.count ||
+                        a.repo.full_name.localeCompare(b.repo.full_name),
+                ),
+            };
+        });
+    return { steps, dated, undated, datedRepos: datedRepos.size };
+}
 export function summarizeProfile(repos) {
     const summary = summarize(repos);
     let forks = 0,

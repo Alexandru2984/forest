@@ -13,6 +13,12 @@ import {
 } from "./model.js";
 import { fetchProfileSnapshot, validToken } from "./github.js";
 import { setupComparison } from "./comparison.js";
+import { setupTimeline } from "./timeline.js";
+import {
+    parseSnapshot,
+    serializeSnapshot,
+    maxSnapshotBytes,
+} from "./snapshots.js";
 
 const $ = (id) => document.getElementById(id);
 const compact = new Intl.NumberFormat("en", {
@@ -26,6 +32,7 @@ const state = {
     visible: [],
     user: "demo",
     demo: true,
+    snapshot: null,
     filters: filtersFromURL(location.search),
     favorites: new Set(),
     limit: 24,
@@ -38,6 +45,10 @@ const state = {
     paused: reducedMotion,
     orbit: false,
 };
+const timeline = setupTimeline({
+    onChange: (day) => state.forest?.setTimeline(day),
+    onSelectRepo: openRepo,
+});
 try {
     sessionStorage.removeItem("cf_token");
     sessionStorage.removeItem("cf_user");
@@ -137,6 +148,7 @@ function render() {
     renderLanguages();
     renderCoverage();
     state.forest?.setRepos(state.visible);
+    timeline.update(state.visible);
     for (const id of ["json-export", "csv-export"])
         $(id).disabled = state.visible.length === 0;
 }
@@ -266,6 +278,18 @@ function renderCoverage() {
         failed = state.repos.filter(
             (r) => r.commit_status === "unavailable",
         ).length;
+    if (state.snapshot) {
+        const { source_count, truncated, captured_at } = state.snapshot;
+        const source =
+            source_count === null
+                ? "Original collection size is unknown."
+                : `${state.repos.length} of ${source_count} originally retrieved repositories.`;
+        $("coverage").textContent =
+            `${state.demo ? "Fictional demo snapshot. " : "Local file. "}${source} Samples for ${sampled} repositories.${truncated === true ? " The original list was capped at 500." : truncated === null ? " Original list truncation is unknown." : ""}${failed ? ` ${failed} samples unavailable.` : ""} Snapshot data has not been revalidated with GitHub.`;
+        $("freshness").textContent =
+            `Snapshot ${formatDate(captured_at)} · opened locally · no GitHub request`;
+        return;
+    }
     if (state.demo) {
         $("coverage").textContent =
             "A fictional collection of 16 projects. Each tree is a repo; glowing leaves are example commit samples. Explore freely.";
@@ -421,15 +445,25 @@ function setProfile() {
         ),
         element("span", "heading-dot", "."),
     );
-    $("source-label").textContent = state.demo
-        ? "A LITTLE INSPIRATION"
-        : "ROOTED IN OPEN SOURCE";
-    $("profile-description").textContent = state.demo
-        ? "A fictional landscape. Real possibilities."
-        : `${count.format(state.repos.length)} public projects. A whole world to explore.`;
-    document.title = state.demo
-        ? "Code Forest — Grow a new perspective on your GitHub"
-        : `${state.user}’s Code Forest — Public GitHub explorer`;
+    $("source-label").textContent = state.snapshot
+        ? "LOCAL SNAPSHOT"
+        : state.demo
+          ? "A LITTLE INSPIRATION"
+          : "ROOTED IN OPEN SOURCE";
+    $("profile-description").textContent = state.snapshot
+        ? `${count.format(state.repos.length)} repositories in a local snapshot. Export JSON to share this collection.`
+        : state.demo
+          ? "A fictional landscape. Real possibilities."
+          : `${count.format(state.repos.length)} public projects. A whole world to explore.`;
+    document.title = state.snapshot
+        ? `${state.user}’s Code Forest — Local snapshot`
+        : state.demo
+          ? "Code Forest — Grow a new perspective on your GitHub"
+          : `${state.user}’s Code Forest — Public GitHub explorer`;
+    $("share-button").disabled = Boolean(state.snapshot);
+    $("share-button").title = state.snapshot
+        ? "Export JSON to share this exact snapshot."
+        : "";
     const options = document.createDocumentFragment();
     const all = element("option", "", "All languages");
     all.value = "";
@@ -488,6 +522,7 @@ async function loadProfile(user) {
         state.repos = repos;
         state.user = user;
         state.demo = false;
+        state.snapshot = null;
         state.limit = 24;
         state.meta = meta;
         setProfile();
@@ -539,6 +574,7 @@ async function loadDemo() {
         state.repos = repos;
         state.user = "demo";
         state.demo = true;
+        state.snapshot = null;
         state.meta = {};
         state.limit = 24;
         setProfile();
@@ -553,7 +589,45 @@ async function loadDemo() {
         }
     }
 }
+async function openSnapshot(file) {
+    if (file.size > maxSnapshotBytes) {
+        status("Snapshot files must be no larger than 12 MiB.", "error");
+        return;
+    }
+    state.request?.abort();
+    state.request = null;
+    const generation = ++state.generation;
+    $("grow-button").disabled = false;
+    $("profile-form").removeAttribute("aria-busy");
+    $("snapshot-import").disabled = true;
+    status("Reading the local snapshot…", "loading");
+    try {
+        const snapshot = parseSnapshot(await file.text());
+        if (generation !== state.generation) return;
+        state.repos = snapshot.repos;
+        state.user = snapshot.profile;
+        state.demo = snapshot.demo;
+        state.snapshot = snapshot;
+        state.meta = {};
+        state.filters = defaultFilters();
+        state.limit = 24;
+        $("username").value = snapshot.demo ? "" : snapshot.profile;
+        history.replaceState(null, "", "/");
+        setProfile();
+        status(
+            `Opened ${count.format(snapshot.repos.length)} repositories from a local snapshot. No GitHub requests were made.`,
+        );
+        ensureForest();
+    } catch (error) {
+        if (generation === state.generation) status(error.message, "error");
+    } finally {
+        $("snapshot-import").disabled = false;
+    }
+}
 function fallback(message) {
+    $("forest-stage").closest(".forest-panel").classList.add("collection-mode");
+    $("forest-instructions").textContent =
+        "Explore the collection or commit timeline below.";
     $("scene-fallback").hidden = false;
     $("fallback-message").textContent = message;
     $("render-status").textContent = "Collection mode";
@@ -562,6 +636,7 @@ function fallback(message) {
 async function ensureForest() {
     if (state.forest) {
         state.forest.setRepos(state.visible);
+        state.forest.setTimeline(timeline.cutoff());
         return;
     }
     if (state.forestPromise) return state.forestPromise;
@@ -585,6 +660,12 @@ async function ensureForest() {
             state.forest.setPaused(state.paused);
             state.forest.setOrbit(state.orbit);
             state.forest.setRepos(state.visible);
+            state.forest.setTimeline(timeline.cutoff());
+            $("forest-stage")
+                .closest(".forest-panel")
+                .classList.remove("collection-mode");
+            $("forest-instructions").textContent =
+                "Drag to orbit · Pinch or scroll to zoom · Select a tree";
             $("scene-fallback").hidden = true;
             $("snapshot-button").disabled = false;
         } catch {
@@ -708,6 +789,7 @@ $("layout-button").addEventListener("click", () => {
     renderCollection();
 });
 $("share-button").addEventListener("click", async () => {
+    if (state.snapshot) return;
     const url = shareURL(
         location.origin,
         state.demo ? "" : state.user,
@@ -733,24 +815,34 @@ $("share-button").addEventListener("click", async () => {
         field.select();
     }
 });
+$("snapshot-import").addEventListener("click", () =>
+    $("snapshot-file").click(),
+);
+$("snapshot-file").addEventListener("change", () => {
+    const file = $("snapshot-file").files[0];
+    $("snapshot-file").value = "";
+    if (file) openSnapshot(file);
+});
 $("json-export").addEventListener("click", () => {
-    download(
-        JSON.stringify(
-            {
-                profile: state.user,
-                demo: state.demo,
-                exported_at: new Date().toISOString(),
-                coverage:
-                    "Up to 500 public repositories. Recent commits are bounded samples, not full history.",
-                repos: state.visible,
-            },
-            null,
-            2,
-        ),
-        "application/json",
-        `code-forest-${state.user}.json`,
-    );
-    status("Exported the visible collection as JSON.");
+    try {
+        const content = serializeSnapshot({
+            profile: state.user,
+            demo: state.demo,
+            repos: state.visible,
+            sourceCount: state.snapshot
+                ? state.snapshot.source_count
+                : state.repos.length,
+            truncated: state.snapshot
+                ? state.snapshot.truncated
+                : Boolean(state.meta.truncated),
+            capturedAt:
+                state.snapshot?.captured_at || state.meta.fetchedAt || null,
+        });
+        download(content, "application/json", `code-forest-${state.user}.json`);
+        status("Saved the visible collection as a reopenable JSON snapshot.");
+    } catch (error) {
+        status(error.message, "error");
+    }
 });
 $("csv-export").addEventListener("click", () => {
     download(

@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { languageColors } from "./model.js";
+import { languageColors, commitDay } from "./model.js";
 
 function seedFor(text) {
     let hash = 2166136261;
@@ -144,8 +144,15 @@ export function createForest(
         low = false,
         composer = null,
         bloom = null,
-        lastKey = "",
+        lastRepos = null,
+        timelineDay = null,
+        leafState = null,
+        dirty = true,
         extent = 100;
+    function invalidate() {
+        dirty = true;
+    }
+    controls.addEventListener("change", invalidate);
     function resize() {
         if (disposed) return;
         const width = Math.max(container.clientWidth, 1),
@@ -154,6 +161,7 @@ export function createForest(
         camera.updateProjectionMatrix();
         renderer.setSize(width, height, false);
         composer?.setSize(width, height);
+        invalidate();
     }
     function reset() {
         controls.target.set(0, 8, 0);
@@ -161,6 +169,7 @@ export function createForest(
         camera.position.set(distance * 0.85, distance * 0.72, distance);
         controls.update();
         selection.visible = false;
+        invalidate();
     }
     function setQuality(value) {
         quality = value;
@@ -200,18 +209,36 @@ export function createForest(
         );
         resize();
     }
+    function tintLeaves() {
+        if (!leafState) return;
+        const { mesh, dates, colors } = leafState;
+        const target = mesh.instanceColor.array;
+        if (timelineDay === null) target.set(colors);
+        else
+            for (let i = 0; i < dates.length; i++) {
+                const factor = dates[i] <= timelineDay ? 1 : 0.18;
+                for (let c = 0; c < 3; c++)
+                    target[i * 3 + c] = colors[i * 3 + c] * factor;
+            }
+        mesh.instanceColor.needsUpdate = true;
+        invalidate();
+    }
+    function setTimeline(day) {
+        if (timelineDay === day) return;
+        timelineDay = day;
+        tintLeaves();
+    }
     function setRepos(repos) {
-        const key = repos
-            .map(
-                (repo) =>
-                    `${repo.full_name}:${repo.commits.length}:${repo.stars}:${repo.language}`,
-            )
-            .sort()
-            .join("|");
-        if (lastKey === key) return;
-        lastKey = key;
+        if (
+            lastRepos &&
+            lastRepos.size === repos.length &&
+            repos.every((repo) => lastRepos.get(repo.full_name) === repo)
+        )
+            return;
+        lastRepos = new Map(repos.map((repo) => [repo.full_name, repo]));
         forest.remove(selection);
         disposeObjects(forest);
+        leafState = null;
         forest.add(selection);
         selection.visible = false;
         tooltip.hidden = true;
@@ -234,6 +261,7 @@ export function createForest(
             (total, repo) => total + Math.max(1, repo.commits.length),
             0,
         );
+        const leafDates = new Float64Array(totalLeaves);
         const trunks = new THREE.InstancedMesh(
             new THREE.CylinderGeometry(0.4, 0.85, 1, 5),
             new THREE.MeshBasicMaterial({ color: 0x6b8d5a }),
@@ -304,6 +332,8 @@ export function createForest(
                     matrix.setPosition(nx, y, nz);
                     leaves.setMatrixAt(leafIndex, matrix);
                     leaves.setColorAt(leafIndex, color);
+                    leafDates[leafIndex] =
+                        commitDay(repo.commits[j]?.date) ?? NaN;
                     meshRepos.get(leaves)[leafIndex++] = repo;
                     if (repo.commits.length) {
                         branchPositions.push(x, y - 1.6, z, nx, y, nz);
@@ -323,6 +353,12 @@ export function createForest(
         trunks.instanceMatrix.needsUpdate = true;
         leaves.instanceMatrix.needsUpdate = true;
         leaves.instanceColor.needsUpdate = true;
+        leafState = {
+            mesh: leaves,
+            dates: leafDates,
+            colors: leaves.instanceColor.array.slice(),
+        };
+        if (timelineDay !== null) tintLeaves();
         if (branchPositions.length) {
             const geometry = new THREE.BufferGeometry();
             geometry.setAttribute(
@@ -356,6 +392,7 @@ export function createForest(
         selection.position.set(position.x, 0.2, position.z);
         selection.visible = true;
         controls.update();
+        invalidate();
     }
     const raycaster = new THREE.Raycaster(),
         pointer = new THREE.Vector2();
@@ -442,9 +479,14 @@ export function createForest(
             motion += delta;
             forest.rotation.y = Math.sin(motion * 0.06) * 0.025;
             stars.rotation.y = motion * 0.008;
+            invalidate();
         }
         controls.autoRotate = orbit && !paused;
         controls.update();
+        // OrbitControls emits change events while the camera is moving or damping.
+        // A paused, unchanged scene needs no additional WebGL draw calls.
+        if (!dirty) return;
+        dirty = false;
         if (composer && quality === "high") composer.render();
         else renderer.render(scene, camera);
     }
@@ -456,6 +498,7 @@ export function createForest(
             tooltip.hidden = true;
         } else if (!frame && !disposed) {
             last = performance.now();
+            invalidate();
             frame = requestAnimationFrame(draw);
         }
     }
@@ -467,11 +510,13 @@ export function createForest(
     frame = requestAnimationFrame(draw);
     return {
         setRepos,
+        setTimeline,
         setQuality,
         reset,
         focus,
         setPaused(value) {
             paused = value;
+            invalidate();
         },
         setOrbit(value) {
             orbit = value;
@@ -494,6 +539,7 @@ export function createForest(
             observer.disconnect();
             document.removeEventListener("visibilitychange", visibility);
             canvas.removeEventListener("webglcontextlost", contextLost);
+            controls.removeEventListener("change", invalidate);
             controls.dispose();
             composer?.dispose();
             bloom?.dispose();

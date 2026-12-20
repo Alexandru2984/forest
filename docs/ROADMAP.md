@@ -14,8 +14,6 @@ Updated: 2026-12-21. Work is delivered in separate commits under the repository 
 
 ## Next product iterations
 
-- Timeline playback from real commit timestamps, with transparent sampling limits.
-- Import/export a local public snapshot for presentations and classrooms.
 - Multiple visual themes, camera tours and share cards with selected repository highlights.
 - Optional GitHub OAuth using short-lived credentials; only after designing credential storage and deletion. Do not make persistent browser PAT storage the default.
 - Self-hosted operational dashboard: latency, cache efficiency and upstream budget, without tokens or visitor identifiers in metrics.
@@ -30,6 +28,32 @@ labels, and direct navigation to either forest. Metadata-only requests skip comm
 sampling and reuse a compatible cached full snapshot. The existing credential
 boundaries, per-profile pagination limits, total deadlines and admission controls
 apply. The feature supports partial results and cancels pending requests when closed.
+
+## Commit timeline and local snapshot format
+
+The timeline groups dated samples into UTC days, replays cumulative counts and
+highlights existing 3D leaves without rebuilding the scene. The collection,
+filters and repository details remain available throughout playback. Missing
+timestamps and unsampled coverage are reported separately.
+
+Versioned JSON exports are reopenable as local public-repository snapshots. The
+import validates ownership, canonical commit links, duplicate entries and file
+and sample limits. It retains original coverage and capture time across filtered
+re-exports, supports earlier JSON exports and preserves the loaded collection if
+the file is invalid. No upload or GitHub fetch is needed to open the file.
+
+## Paused scene rendering
+
+The renderer skips GPU draws in a paused, unchanged scene. Camera damping,
+timeline changes, resizing, selections and visibility changes still invalidate
+the scene. The Chromium regression measures WebGL draw calls with a 375×812
+viewport, reduced motion and SwiftShader software rendering (Playwright 1.64.1,
+Node 24.16.0, Linux x86-64 7.0.0-48, Intel Xeon E5-2680 v4, 10 logical CPUs). After
+300 ms of settling time, a 500 ms interval produced 70 calls before the change
+and zero afterward. These are observed draw calls from one run of each variant;
+they do not quantify end-to-end CPU or battery savings.
+
+Reproduce the check with `npm run test:browser -- --grep 'paused mobile forest only redraws'`.
 
 ## Acceptance criteria
 

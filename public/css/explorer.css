@@ -595,6 +595,11 @@ p {
     font-size: 12px;
     max-width: 330px;
 }
+.forest-panel.collection-mode .scene-caption,
+.forest-panel.collection-mode .camera-tools,
+.forest-panel.collection-mode .forest-actions {
+    display: none;
+}
 .insights-grid {
     display: grid;
     grid-template-columns: 1.2fr 1fr;
@@ -697,7 +702,94 @@ p {
 }
 .export-tools {
     display: flex;
+    flex-wrap: wrap;
     gap: 0;
+}
+.timeline-panel {
+    padding: 14px 17px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+}
+.timeline-panel summary {
+    cursor: pointer;
+    font-weight: 600;
+    line-height: 1.6;
+    font-size: 13px;
+    min-height: 28px;
+}
+.timeline-coverage {
+    color: var(--muted);
+    font-weight: 400;
+    font-size: 11px;
+    margin-left: 8px;
+}
+.timeline-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 12px;
+}
+.timeline-date output {
+    display: block;
+    font-size: 20px;
+    color: var(--green);
+    font-variant-numeric: tabular-nums;
+}
+.timeline-date span,
+.timeline-range {
+    color: var(--muted);
+    font-size: 11px;
+}
+.timeline-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.timeline-actions .button,
+.timeline-actions .tool-button {
+    min-height: 44px;
+}
+#timeline-scrubber {
+    accent-color: var(--green);
+    margin: 8px 0 0;
+    padding: 0;
+    min-height: 32px;
+    width: 100%;
+    border: 0;
+    background: transparent;
+}
+.timeline-range {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+}
+.timeline-repos {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+    font-size: 11px;
+    color: var(--muted);
+}
+.timeline-repos button {
+    min-height: 32px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel-light);
+    color: var(--text);
+}
+.timeline-hint {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.7;
+    margin: 10px 0 0;
 }
 .export-tools .button {
     font-size: 10px;

@@ -408,11 +408,81 @@
                         </div>
                     </div>
                     <div class="forest-footer">
-                        <span
+                        <span id="forest-instructions"
                             >Drag to orbit · Pinch or scroll to zoom · Select a
                             tree</span
                         ><span id="render-status">Preparing 3D</span>
                     </div>
+                    <details id="timeline-panel" class="timeline-panel">
+                        <summary>
+                            <span>Commit timeline</span>
+                            <span
+                                id="timeline-coverage"
+                                class="timeline-coverage"
+                                >Preparing samples</span
+                            >
+                        </summary>
+                        <p id="timeline-empty" class="timeline-hint">
+                            No dated commit samples in this collection.
+                        </p>
+                        <div id="timeline-controls" hidden>
+                            <div class="timeline-toolbar">
+                                <div class="timeline-date">
+                                    <output
+                                        id="timeline-date"
+                                        for="timeline-scrubber"
+                                        aria-live="off"
+                                    ></output>
+                                    <span id="timeline-count"></span>
+                                </div>
+                                <div class="timeline-actions">
+                                    <button
+                                        id="timeline-prev"
+                                        class="tool-button"
+                                        type="button"
+                                        aria-label="Previous sample day"
+                                    >
+                                        ←
+                                    </button>
+                                    <button
+                                        id="timeline-play"
+                                        class="button outline"
+                                        type="button"
+                                        aria-pressed="false"
+                                    >
+                                        Play timeline
+                                    </button>
+                                    <button
+                                        id="timeline-next"
+                                        class="tool-button"
+                                        type="button"
+                                        aria-label="Next sample day"
+                                    >
+                                        →
+                                    </button>
+                                </div>
+                            </div>
+                            <input
+                                id="timeline-scrubber"
+                                type="range"
+                                min="0"
+                                max="0"
+                                value="0"
+                                step="1"
+                                aria-label="Sample day"
+                            />
+                            <div class="timeline-range">
+                                <span id="timeline-start"></span
+                                ><span id="timeline-end"></span>
+                            </div>
+                            <div
+                                id="timeline-repos"
+                                class="timeline-repos"
+                                aria-label="Repositories on this sample day"
+                            ></div>
+                            <p id="timeline-note" class="timeline-hint"></p>
+                        </div>
+                    </details>
                 </section>
                 <div class="insights-grid">
                     <section class="insight-panel">
@@ -455,6 +525,20 @@
                             </h2>
                         </div>
                         <div class="export-tools">
+                            <button
+                                id="snapshot-import"
+                                class="button subtle"
+                                type="button"
+                            >
+                                Open snapshot
+                            </button>
+                            <input
+                                id="snapshot-file"
+                                type="file"
+                                accept=".json,application/json"
+                                aria-label="Local JSON snapshot"
+                                hidden
+                            />
                             <button
                                 id="json-export"
                                 class="button subtle"
@@ -648,6 +732,12 @@
                 Compare profiles places two public repository collections side
                 by side. It uses repository metadata only, with each profile's
                 coverage and language breakdown shown independently.
+            </p>
+            <p>
+                Open the commit timeline to replay the dated samples in the
+                visible collection. Save the JSON export and reopen it as a
+                local snapshot to explore the same repositories without fetching
+                GitHub again.
             </p>
             <p>
                 Tokens are optional and stay in memory. The demo is fictional

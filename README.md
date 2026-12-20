@@ -9,14 +9,25 @@ Live: [forest.micutu.com](https://forest.micutu.com). [Product roadmap](docs/ROA
 - A bundled, clearly labeled fictional demo that uses no GitHub quota.
 - Selectable repository trees, deterministic layouts, camera focus/reset, orbit, pause, PNG export and fullscreen where supported.
 - Rendering quality controls, low-power mode on mobile, reduced-motion support and background suspension. The collection remains usable without WebGL.
+- A paused forest redraws only when its camera, timeline, selection, geometry or viewport changes. Manual navigation remains responsive.
 - Search repository names, descriptions and topics. Combine language, star, creation/push date, fork and archive filters.
 - Sort by recent push, stars, name, creation date or number of sampled commits. Switch grid/list layouts and load more projects.
 - Repository details, topics, canonical GitHub links and recent commit samples. Metadata-only repositories remain visible.
 - Compare two public GitHub profiles by repository totals, stars, forks, archive status, latest push and primary-language distribution. Each profile shows its own retrieval coverage, snapshot time and available budget estimate. Open either forest from the comparison.
+- Replay dated commit samples from the visible collection in UTC-day order. The timeline highlights the corresponding leaves in the existing scene, shows cumulative sample coverage and lets you inspect repositories active on each sampled day.
+- Save the visible collection as JSON and reopen that snapshot locally, including earlier Code Forest JSON exports. Imported data remains in memory and works independently of the GitHub API.
 - Favorites stored only on this device, public share links and filtered JSON/CSV exports with spreadsheet formula neutralization.
 - Optional public-read tokens stay in memory. Tokens are never persisted, shared or exported. Old session token entries are removed.
 
 This is a snapshot explorer, not a full contribution-history service. It returns **up to 500 public repositories** and **up to 20 recent commits per sampled repository**. The default sample budget is 20 repositories, capped by quota and configuration. Private repositories are excluded even when a token is supplied. The UI explains sample coverage and partial failures.
+
+## Timeline and local snapshots
+
+Open the commit timeline beneath the forest to play, pause or scrub between UTC dates containing sampled commits. Only samples with valid timestamps contribute to the timeline, and missing dates are counted separately. Bright leaves represent dated samples up to the selected date. Closing the timeline restores the current forest, and changing the visible collection resets playback to its latest available date. No repository is hidden because its date or sample is missing.
+
+The JSON export uses `code-forest-snapshot-v1`. It contains the public profile and demo flag, normalized visible repositories, `exported_at`, `captured_at`, original retrieved repository count (`source_count`) and the original truncation flag. Use **Open snapshot** to import that file (up to 12 MiB, 500 repositories, 20 commits per repository and 1,200 total samples). Earlier JSON exports are accepted with unknown original coverage. Import checks profile ownership, duplicate entries and canonical commit URLs, and rejects explicitly private repositories. File data is labeled as a local snapshot and is not independently verified against GitHub.
+
+The explorer does not upload or persist the file. Reopening or re-exporting a filtered snapshot preserves its original coverage and capture date. Share the JSON file for the exact collection; the normal public share link is disabled for imported snapshots. Reloading the page requires reopening the file. CSV and PNG exports also remain available.
 
 ## Run locally
 
