@@ -3,15 +3,22 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#07130f" />
-        <meta name="color-scheme" content="dark" />
-        <title>Code Forest — Grow a new perspective on your GitHub</title>
+        <meta name="theme-color" content="#f0f3ef" />
+        <meta name="color-scheme" content="light" />
+        <title>Code Forest — GitHub repository atlas</title>
         <meta
             name="description"
             content="Explore public GitHub repositories as an interactive 3D forest. Discover languages, search projects, inspect recent commits and save your favorite repositories."
         />
         <link rel="canonical" href="https://forest.micutu.com/" />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link
+            rel="preload"
+            href="/fonts/source-sans-3/latin.woff2"
+            as="font"
+            type="font/woff2"
+            crossorigin
+        />
         <link rel="stylesheet" href="/css/explorer.css" />
         <script type="importmap">
             {
@@ -25,7 +32,7 @@
         <meta property="og:site_name" content="Code Forest" />
         <meta
             property="og:title"
-            content="Code Forest — Every repo. A little more alive."
+            content="Code Forest — GitHub repository atlas"
         />
         <meta
             property="og:description"
@@ -40,16 +47,16 @@
         <meta property="og:image:height" content="630" />
         <meta
             property="og:image:alt"
-            content="Code Forest: Every repo, a little more alive, with a colorful forest of repository trees."
+            content="Code Forest: an interactive atlas of public GitHub repository trees."
         />
         <meta name="twitter:card" content="summary_large_image" />
         <meta
             name="twitter:title"
-            content="Code Forest — Every repo. A little more alive."
+            content="Code Forest — GitHub repository atlas"
         />
         <meta
             name="twitter:description"
-            content="A fresh perspective on public GitHub projects. Interactive trees, useful filters and recent commit samples."
+            content="Explore public repositories in 3D, compare profiles and replay recent commit samples."
         />
         <meta
             name="twitter:image"
@@ -82,36 +89,45 @@
     <body>
         <a class="skip-link" href="#collection">Skip to repositories</a>
         <header class="site-header">
-            <a class="brand" href="/"
-                ><span class="brand-mark" aria-hidden="true">♧</span
-                ><span
-                    >code<span class="brand-light">forest</span
-                    ><small>A DIFFERENT KIND OF GROWTH</small></span
-                ></a
-            >
+            <a class="brand" href="/">
+                <img
+                    class="brand-mark"
+                    src="/favicon.svg"
+                    width="36"
+                    height="36"
+                    alt=""
+                />
+                <span>Code Forest</span>
+            </a>
             <nav aria-label="Main navigation">
-                <button id="demo-button" class="button subtle" type="button">
-                    Try the demo</button
-                ><button id="help-button" class="button subtle" type="button">
-                    Field guide <span aria-hidden="true">↗</span></button
+                <button
+                    id="demo-button"
+                    class="button subtle"
+                    type="button"
+                    aria-label="Try the demo"
+                >
+                    Demo</button
+                ><button
+                    id="help-button"
+                    class="button subtle"
+                    type="button"
+                    aria-label="Field guide"
+                >
+                    Guide</button
                 ><a
                     class="header-link"
                     href="https://github.com/Alexandru2984/forest"
                     target="_blank"
                     rel="noopener noreferrer"
-                    >GitHub ↗</a
+                    >Source ↗</a
                 >
             </nav>
         </header>
         <main class="workspace">
             <aside class="sidebar" aria-label="Profile and filters">
                 <div class="intro">
-                    <p class="eyebrow">YOUR CODE HAS ROOTS</p>
-                    <h1>Every repo.<br />A little more <em>alive.</em></h1>
-                    <p>
-                        Turn a GitHub profile into a living landscape. Find the
-                        projects worth exploring.
-                    </p>
+                    <h1>Explore repositories</h1>
+                    <p>Explore a public GitHub profile.</p>
                 </div>
                 <form id="profile-form" class="profile-form">
                     <label for="username">GitHub username</label>
@@ -132,14 +148,14 @@
                             class="button primary"
                             type="submit"
                         >
-                            Grow forest <span aria-hidden="true">↗</span>
+                            Explore profile
                         </button>
                     </div>
                     <p class="hint" id="profile-hint">
-                        Public repositories only. No sign-in needed.
+                        Public repositories only.
                     </p>
                     <details class="token-options">
-                        <summary>Have an API token?</summary>
+                        <summary>Optional API token</summary>
                         <label for="token"
                             >Optional public-read GitHub token</label
                         ><input
@@ -151,9 +167,8 @@
                             placeholder="Token stays in memory"
                         />
                         <p class="hint">
-                            Used only to increase the API budget. Never saved,
-                            shared or included in exports. A token with public
-                            read access is enough.
+                            Public-read access increases your API budget. Tokens
+                            are never stored or exported.
                         </p>
                         <button
                             id="clear-token"
@@ -165,7 +180,7 @@
                     </details>
                 </form>
                 <div class="starter-row">
-                    <span>Take a walk</span
+                    <span>Examples</span
                     ><button class="starter" data-user="torvalds" type="button">
                         torvalds</button
                     ><button
@@ -180,12 +195,12 @@
                         type="button"
                         aria-label="Shuffle: explore a random featured developer"
                     >
-                        Shuffle ↗
+                        Random
                     </button>
                 </div>
                 <details id="filter-details" class="filter-details" open>
                     <summary>
-                        <span>Refine your forest</span
+                        <span>Filters</span
                         ><span class="filter-count" id="active-filters"
                             >0 active</span
                         >
@@ -223,7 +238,7 @@
                                 </select>
                             </div>
                         </div>
-                        <div class="two-fields">
+                        <div class="two-fields date-fields">
                             <div>
                                 <label for="min-stars">Minimum stars</label
                                 ><input
@@ -263,21 +278,18 @@
                     </div>
                 </details>
                 <p class="privacy-note">
-                    <span aria-hidden="true">◇</span> Built for curiosity.
                     Favorites stay on this device. No tracking scripts.
                 </p>
             </aside>
             <section class="main-column" aria-label="Forest explorer">
                 <div class="profile-heading">
                     <div>
-                        <p class="eyebrow" id="source-label">
-                            A LITTLE INSPIRATION
+                        <p class="source-label" id="source-label">
+                            Demo dataset
                         </p>
-                        <h2 id="profile-title">
-                            The demo forest<span class="heading-dot">.</span>
-                        </h2>
+                        <h2 id="profile-title">Demo forest</h2>
                         <p id="profile-description">
-                            A fictional landscape. Real possibilities.
+                            Fictional public repository data.
                         </p>
                     </div>
                     <div class="profile-actions">
@@ -293,41 +305,19 @@
                             class="button outline"
                             type="button"
                         >
-                            Share view ↗
+                            Copy view link
                         </button>
                     </div>
                 </div>
                 <p id="status" class="status" role="status" aria-live="polite">
-                    Preparing your forest…
+                    Loading repositories…
                 </p>
-                <div
-                    class="stat-grid"
-                    aria-label="Visible repository statistics"
-                >
-                    <div class="stat">
-                        <span id="stat-repos">0</span
-                        ><small>repositories</small>
-                    </div>
-                    <div class="stat">
-                        <span id="stat-stars">0</span><small>total stars</small>
-                    </div>
-                    <div class="stat">
-                        <span id="stat-languages">0</span
-                        ><small>languages</small>
-                    </div>
-                    <div class="stat">
-                        <span id="stat-commits">0</span
-                        ><small>sampled commits</small>
-                    </div>
-                </div>
                 <section
                     class="forest-panel"
                     aria-label="Interactive visualization"
                 >
                     <div class="forest-toolbar">
-                        <div class="forest-label">
-                            <span class="live-dot"></span> THE LIVING LANDSCAPE
-                        </div>
+                        <h3 class="forest-label">3D forest</h3>
                         <div class="forest-actions">
                             <label class="sr-only" for="quality"
                                 >Rendering quality</label
@@ -360,12 +350,12 @@
                     </div>
                     <div id="forest-stage" class="forest-stage">
                         <div id="forest-canvas"></div>
-                        <div class="scene-caption">
-                            <span class="eyebrow">A WORLD MADE OF WORK</span>
-                            <p>Small ideas.<br />Deep roots.</p>
+                        <div class="scene-caption" aria-label="Forest legend">
+                            <span>Tree: repository</span>
+                            <span>Leaf: commit sample</span>
                         </div>
                         <div id="scene-fallback" class="scene-fallback" hidden>
-                            <p>There’s more than one way to explore.</p>
+                            <p>3D view unavailable</p>
                             <span id="fallback-message"
                                 >The repository collection below is ready, even
                                 without 3D.</span
@@ -484,10 +474,30 @@
                         </div>
                     </details>
                 </section>
+                <div
+                    class="stat-grid"
+                    aria-label="Visible repository statistics"
+                >
+                    <div class="stat">
+                        <span id="stat-repos">0</span
+                        ><small>Repositories</small>
+                    </div>
+                    <div class="stat">
+                        <span id="stat-stars">0</span><small>Total stars</small>
+                    </div>
+                    <div class="stat">
+                        <span id="stat-languages">0</span
+                        ><small>Language groups</small>
+                    </div>
+                    <div class="stat">
+                        <span id="stat-commits">0</span
+                        ><small>Sampled commits</small>
+                    </div>
+                </div>
                 <div class="insights-grid">
                     <section class="insight-panel">
                         <div class="section-heading">
-                            <h3>Languages in bloom</h3>
+                            <h3>Primary languages</h3>
                             <button
                                 id="all-languages"
                                 class="text-button"
@@ -500,10 +510,10 @@
                         <div id="language-legend" class="language-legend"></div>
                     </section>
                     <section class="insight-panel coverage-panel">
-                        <span class="eyebrow">THE VIEW FROM HERE</span>
+                        <h3>Data coverage</h3>
                         <p id="coverage">
-                            Each tree is a repository. Glowing leaves represent
-                            recent sampled commits.
+                            Each tree represents a repository. Leaves represent
+                            recent commit samples.
                         </p>
                         <small id="freshness"
                             >Demo data · no API requests</small
@@ -518,9 +528,8 @@
                 >
                     <div class="collection-heading">
                         <div>
-                            <p class="eyebrow">LOOK A LITTLE CLOSER</p>
                             <h2 id="collection-title">
-                                The collection
+                                Repositories
                                 <span id="collection-count">0</span>
                             </h2>
                         </div>
@@ -563,8 +572,7 @@
                     </div>
                     <div id="repo-list" class="repo-list"></div>
                     <div id="empty-state" class="empty-state" hidden>
-                        <span aria-hidden="true">♧</span>
-                        <h3>No projects in this clearing.</h3>
+                        <h3>No matching repositories</h3>
                         <p id="empty-message">
                             Try another search or reset your filters.
                         </p>
@@ -586,19 +594,19 @@
                     </button>
                 </section>
                 <footer class="site-footer">
-                    <span
-                        >codeforest <span aria-hidden="true">/</span> A fresh
-                        perspective on open source.</span
-                    ><span
-                        >Public data. Recent commit samples. Plenty to
-                        discover.</span
+                    <span>Code Forest · Public repository data</span>
+                    <a
+                        href="https://github.com/Alexandru2984/forest"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >Source on GitHub ↗</a
                     >
                 </footer>
             </section>
         </main>
         <dialog id="repo-dialog" class="dialog" aria-label="Repository details">
             <div class="dialog-top">
-                <span class="eyebrow">UNDER THE CANOPY</span
+                <span class="dialog-label">Repository</span
                 ><button
                     class="dialog-close tool-button"
                     type="button"
@@ -691,7 +699,7 @@
         </dialog>
         <dialog id="help-dialog" class="dialog" aria-label="Field guide">
             <div class="dialog-top">
-                <span class="eyebrow">YOUR FIELD GUIDE</span
+                <span class="dialog-label">Field guide</span
                 ><button
                     class="dialog-close tool-button"
                     type="button"
@@ -700,27 +708,27 @@
                     ✕
                 </button>
             </div>
-            <h2>A new way to see your work.</h2>
+            <h2>Using the explorer</h2>
             <p>
                 Each tree represents a public GitHub repository. Its color
-                follows its main language. Glowing leaves represent a sample of
-                recent commits. Trees without samples still grow a small canopy.
+                follows its main language. Leaves represent a sample of recent
+                commits. Trees without samples still grow a small canopy.
             </p>
-            <h3>Make yourself at home</h3>
+            <h3>Navigate the forest</h3>
             <p>
                 Drag the forest to orbit, scroll or pinch to zoom, and select a
                 tree to inspect a repository. Use the collection for the same
                 details with a keyboard or screen reader. The focused canvas
                 also supports arrow keys to pan.
             </p>
-            <h3>Follow your curiosity</h3>
+            <h3>Filter and inspect</h3>
             <p>
                 Search names, descriptions and topics. Filter by language, stars
                 or dates, sort the collection, and save favorites on this
                 device. Select a language in the chart to filter. Details
                 include focus controls and canonical GitHub links.
             </p>
-            <h3>A considerate view of GitHub</h3>
+            <h3>GitHub data coverage</h3>
             <p>
                 The API returns up to 500 public repositories, with up to 20
                 recent commits per sampled repository. The default sampling

@@ -118,8 +118,8 @@ test("a filtered public collection exports and reopens locally with its source c
     await page.locator(".token-options summary").click();
     await page.locator("#token").fill("test_snapshot_token");
     await page.getByLabel("GitHub username", { exact: true }).fill("octocat");
-    await page.getByRole("button", { name: "Grow forest" }).click();
-    await expect(page.locator("#profile-title")).toHaveText("@octocat.");
+    await page.getByRole("button", { name: "Explore profile" }).click();
+    await expect(page.locator("#profile-title")).toHaveText("@octocat");
     await page
         .getByLabel("Search repositories", { exact: true })
         .fill("canopy");
@@ -139,8 +139,8 @@ test("a filtered public collection exports and reopens locally with its source c
     await page.getByRole("button", { name: "Try the demo" }).click();
     await expect(page.locator(".repo-card")).toHaveCount(16);
     await openFile(page, file);
-    await expect(page.locator("#source-label")).toHaveText("LOCAL SNAPSHOT");
-    await expect(page.locator("#profile-title")).toHaveText("@octocat.");
+    await expect(page.locator("#source-label")).toHaveText("Local snapshot");
+    await expect(page.locator("#profile-title")).toHaveText("@octocat");
     await expect(page.locator(".repo-card")).toHaveCount(1);
     await expect(page.locator("#coverage")).toContainText(
         "1 of 16 originally retrieved repositories",
@@ -163,13 +163,11 @@ test("a filtered public collection exports and reopens locally with its source c
 
     await openFile(page, "invalid JSON");
     await expect(page.locator("#status")).toContainText("not valid JSON");
-    await expect(page.locator("#source-label")).toHaveText("LOCAL SNAPSHOT");
+    await expect(page.locator("#source-label")).toHaveText("Local snapshot");
     await expect(page.locator(".repo-card")).toHaveCount(1);
     expect(apiRequests).toBe(1);
-    await page.getByRole("button", { name: "Grow forest" }).click();
-    await expect(page.locator("#source-label")).toHaveText(
-        "ROOTED IN OPEN SOURCE",
-    );
+    await page.getByRole("button", { name: "Explore profile" }).click();
+    await expect(page.locator("#source-label")).toHaveText("GitHub profile");
     await expect(page.locator("#share-button")).toBeEnabled();
     expect(apiRequests).toBe(2);
 });
@@ -190,7 +188,7 @@ test("legacy snapshots and the timeline remain usable without WebGL at 320px", a
     await expect(page.locator(".scene-caption")).toBeHidden();
     await expect(page.locator("#retry-3d")).toBeVisible();
     await openFile(page, JSON.stringify(legacy()));
-    await expect(page.locator("#source-label")).toHaveText("LOCAL SNAPSHOT");
+    await expect(page.locator("#source-label")).toHaveText("Local snapshot");
     await expect(page.locator("#coverage")).toContainText(
         "Original collection size is unknown",
     );
@@ -240,15 +238,15 @@ test("opening a snapshot cancels a late GitHub response without replacing the lo
     });
     await page.goto("/");
     await page.getByLabel("GitHub username", { exact: true }).fill("octocat");
-    await page.getByRole("button", { name: "Grow forest" }).click();
+    await page.getByRole("button", { name: "Explore profile" }).click();
     await pending;
     await openFile(page, JSON.stringify(legacy()));
-    await expect(page.locator("#source-label")).toHaveText("LOCAL SNAPSHOT");
+    await expect(page.locator("#source-label")).toHaveText("Local snapshot");
     release();
     await expect(page.locator(".repo-card")).toHaveCount(1);
-    await expect(page.locator("#profile-title")).toHaveText("The demo forest.");
+    await expect(page.locator("#profile-title")).toHaveText("Demo forest");
     await expect(
-        page.getByRole("button", { name: "Grow forest" }),
+        page.getByRole("button", { name: "Explore profile" }),
     ).toBeEnabled();
 });
 

@@ -4,6 +4,8 @@ Explore public GitHub repositories as an interactive forest, with a complete sea
 
 Live: [forest.micutu.com](https://forest.micutu.com). [Product roadmap](docs/ROADMAP.md) · [Security audit](docs/SECURITY-AUDIT.md) · [Operations](docs/OPERATIONS.md).
 
+The interface uses a light repository atlas with a dark, interactive survey plot, a ruled repository catalogue and accessible comparison tables. Source Sans 3 is self-hosted from [`@fontsource-variable/source-sans-3@5.3.2`](https://fontsource.org/fonts/source-sans-3/about), with Latin and Latin-extended WOFF2 subsets, the accompanying OFL 1.1 license and an integrity manifest in `public/fonts/source-sans-3/`. Other scripts fall back to local system fonts. No external font service is required at runtime.
+
 ## Explore
 
 - A bundled, clearly labeled fictional demo that uses no GitHub quota.

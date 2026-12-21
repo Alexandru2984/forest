@@ -2,9 +2,13 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { resolve, dirname, relative } from "node:path";
 import { createHash } from "node:crypto";
 const publicRoot = resolve("public"),
-    vendor = resolve(publicRoot, "vendor/three");
+    vendor = resolve(publicRoot, "vendor/three"),
+    fonts = resolve(publicRoot, "fonts/source-sans-3");
 const manifest = JSON.parse(
     await readFile(resolve(vendor, "integrity.json"), "utf8"),
+);
+const fontManifest = JSON.parse(
+    await readFile(resolve(fonts, "integrity.json"), "utf8"),
 );
 async function walk(path) {
     const result = [];
@@ -15,15 +19,20 @@ async function walk(path) {
     }
     return result;
 }
-for (const [name, expected] of Object.entries(manifest.sha256)) {
-    const full = resolve(vendor, name);
-    if (!full.startsWith(vendor + "/"))
-        throw new Error("Manifest path escapes vendor directory");
-    const hash = createHash("sha256")
-        .update(await readFile(full))
-        .digest("hex");
-    if (hash !== expected)
-        throw new Error(`Vendored asset integrity mismatch: ${name}`);
+for (const [root, entries] of [
+    [vendor, manifest.sha256],
+    [fonts, fontManifest.sha256],
+]) {
+    for (const [name, expected] of Object.entries(entries)) {
+        const full = resolve(root, name);
+        if (!full.startsWith(root + "/"))
+            throw new Error("Manifest path escapes asset directory");
+        const hash = createHash("sha256")
+            .update(await readFile(full))
+            .digest("hex");
+        if (hash !== expected)
+            throw new Error(`Vendored asset integrity mismatch: ${name}`);
+    }
 }
 for (const file of await walk(vendor))
     if (file.endsWith(".js") && !manifest.sha256[relative(vendor, file)])
@@ -65,5 +74,5 @@ for (const match of html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g))
     if (!match[1].startsWith("/"))
         throw new Error("Unexpected third-party executable script");
 console.log(
-    `Verified ${Object.keys(manifest.sha256).length} vendored files, module imports and script origins.`,
+    `Verified ${Object.keys(manifest.sha256).length} vendored renderer files, ${Object.keys(fontManifest.sha256).length} font files, module imports and script origins.`,
 );

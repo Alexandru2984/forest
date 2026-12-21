@@ -86,8 +86,8 @@ test("comparison uses metadata-only snapshots, preserves the explorer and opens 
     await page.locator(".token-options summary").click();
     await page.locator("#token").fill("test_public_token");
     await page.getByLabel("GitHub username", { exact: true }).fill(first);
-    await page.getByRole("button", { name: "Grow forest" }).click();
-    await expect(page.locator("#profile-title")).toHaveText(`@${first}.`);
+    await page.getByRole("button", { name: "Explore profile" }).click();
+    await expect(page.locator("#profile-title")).toHaveText(`@${first}`);
     const initialURL = page.url();
 
     const dialog = await openComparison(page);
@@ -137,7 +137,7 @@ test("comparison uses metadata-only snapshots, preserves the explorer and opens 
         .getByRole("button", { name: `Explore @${second}’s forest` })
         .click();
     await expect(dialog).toBeHidden();
-    await expect(page.locator("#profile-title")).toHaveText(`@${second}.`);
+    await expect(page.locator("#profile-title")).toHaveText(`@${second}`);
     expect(requests.at(-1)).toMatchObject({ user: second, mode: null });
     expect(errors).toEqual([]);
 });
@@ -200,7 +200,7 @@ test("comparison validates both usernames, handles a partial error and treats em
     );
     await checkMetric(dialog, "Repositories retrieved", "3", "Unavailable");
     expect(attempts).toBe(6);
-    await expect(page.locator("#profile-title")).toHaveText("The demo forest.");
+    await expect(page.locator("#profile-title")).toHaveText("Demo forest");
 });
 
 test("closing a comparison cancels pending work and a new pair ignores the old response", async ({

@@ -122,7 +122,7 @@ function resetFilters() {
     state.limit = 24;
     syncControls();
     render();
-    status("Filters reset. The whole forest is yours.");
+    status("Filters reset.");
 }
 function render() {
     state.visible = filterRepos(state.repos, state.filters, state.favorites);
@@ -187,7 +187,7 @@ function renderCollection() {
         const description = element(
             "p",
             "repo-description",
-            repo.description || "An idea taking root. No description provided.",
+            repo.description || "No description provided.",
         );
         const meta = element("div", "card-meta"),
             lang = element("span"),
@@ -198,9 +198,9 @@ function renderCollection() {
             lang,
             element("span", "", `☆ ${compact.format(repo.stars)}`),
         );
-        if (repo.fork) meta.append(element("span", "repo-badge", "FORK"));
+        if (repo.fork) meta.append(element("span", "repo-badge", "Fork"));
         if (repo.archived)
-            meta.append(element("span", "repo-badge", "ARCHIVED"));
+            meta.append(element("span", "repo-badge", "Archived"));
         const bottom = element("div", "card-bottom");
         bottom.append(
             element(
@@ -209,9 +209,9 @@ function renderCollection() {
                 `Pushed ${formatDate(repo.pushed_at || repo.updated_at)}`,
             ),
         );
-        const inspect = element("button", "text-button", "Explore project");
+        const inspect = element("button", "text-button", "Details");
         inspect.type = "button";
-        inspect.setAttribute("aria-label", `Explore project: ${repo.name}`);
+        inspect.setAttribute("aria-label", `Details: ${repo.name}`);
         inspect.addEventListener("click", () => openRepo(repo));
         bottom.append(inspect);
         card.append(top, description, meta, bottom);
@@ -292,7 +292,7 @@ function renderCoverage() {
     }
     if (state.demo) {
         $("coverage").textContent =
-            "A fictional collection of 16 projects. Each tree is a repo; glowing leaves are example commit samples. Explore freely.";
+            `${count.format(state.repos.length)} fictional repositories with example commit samples.`;
         $("freshness").textContent = "Bundled demo · no GitHub quota used";
         return;
     }
@@ -439,26 +439,23 @@ function openRepo(repo) {
     if (!$("repo-dialog").open) $("repo-dialog").showModal();
 }
 function setProfile() {
-    $("profile-title").replaceChildren(
-        document.createTextNode(
-            state.demo ? "The demo forest" : `@${state.user}`,
-        ),
-        element("span", "heading-dot", "."),
-    );
+    $("profile-title").textContent = state.demo
+        ? "Demo forest"
+        : `@${state.user}`;
     $("source-label").textContent = state.snapshot
-        ? "LOCAL SNAPSHOT"
+        ? "Local snapshot"
         : state.demo
-          ? "A LITTLE INSPIRATION"
-          : "ROOTED IN OPEN SOURCE";
+          ? "Demo dataset"
+          : "GitHub profile";
     $("profile-description").textContent = state.snapshot
         ? `${count.format(state.repos.length)} repositories in a local snapshot. Export JSON to share this collection.`
         : state.demo
-          ? "A fictional landscape. Real possibilities."
-          : `${count.format(state.repos.length)} public projects. A whole world to explore.`;
+          ? `${count.format(state.repos.length)} fictional repositories.`
+          : `${count.format(state.repos.length)} retrieved public repositories.`;
     document.title = state.snapshot
         ? `${state.user}’s Code Forest — Local snapshot`
         : state.demo
-          ? "Code Forest — Grow a new perspective on your GitHub"
+          ? "Code Forest — GitHub repository atlas"
           : `${state.user}’s Code Forest — Public GitHub explorer`;
     $("share-button").disabled = Boolean(state.snapshot);
     $("share-button").title = state.snapshot
@@ -508,10 +505,7 @@ async function loadProfile(user) {
     const timeout = setTimeout(() => request.abort("timeout"), 35000);
     $("grow-button").disabled = true;
     $("profile-form").setAttribute("aria-busy", "true");
-    status(
-        `Growing @${user}’s forest. Larger profiles can take a moment…`,
-        "loading",
-    );
+    status(`Loading public repositories for @${user}…`, "loading");
     try {
         const { repos, meta } = await fetchProfileSnapshot(
             user,
@@ -528,7 +522,7 @@ async function loadProfile(user) {
         setProfile();
         status(
             repos.length
-                ? `@${user}’s forest is ready. Select a tree or explore the collection.`
+                ? `Loaded ${count.format(repos.length)} repositories for @${user}.`
                 : `@${user} has no public repositories yet.`,
         );
         history.replaceState(
@@ -578,9 +572,7 @@ async function loadDemo() {
         state.meta = {};
         state.limit = 24;
         setProfile();
-        status(
-            "Demo mode. These projects are fictional; your GitHub API budget is untouched.",
-        );
+        status("Demo data loaded. No GitHub requests.");
         ensureForest();
     } catch (error) {
         if (generation === state.generation) {
@@ -894,7 +886,7 @@ window.addEventListener("pagehide", () => {
     state.request?.abort();
     $("token").value = "";
 });
-if (matchMedia("(max-width: 760px)").matches) $("filter-details").open = false;
+if (matchMedia("(max-width: 900px)").matches) $("filter-details").open = false;
 const initialUser = new URLSearchParams(location.search).get("user");
 syncControls();
 if (initialUser && validUser(initialUser)) {

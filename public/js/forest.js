@@ -41,6 +41,7 @@ export function createForest(
     container,
     { tooltip, onSelect, onStatus, onFailure },
 ) {
+    THREE.ColorManagement.enabled = true;
     const reducedMotion = matchMedia(
         "(prefers-reduced-motion: reduce)",
     ).matches;
@@ -50,10 +51,9 @@ export function createForest(
         powerPreference: "low-power",
         preserveDrawingBuffer: false,
     });
-    renderer.setClearColor(0x081911);
+    renderer.setClearColor(0x182b25);
     renderer.outputEncoding = THREE.sRGBEncoding;
-    renderer.toneMapping = THREE.ReinhardToneMapping;
-    renderer.toneMappingExposure = 1.35;
+    renderer.toneMapping = THREE.NoToneMapping;
     const canvas = renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute(
@@ -62,7 +62,7 @@ export function createForest(
     );
     container.append(canvas);
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x081911, 0.0025);
+    scene.fog = new THREE.FogExp2(0x182b25, 0.0013);
     const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 2500);
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
@@ -72,58 +72,23 @@ export function createForest(
     controls.maxDistance = 1300;
     controls.autoRotateSpeed = 0.55;
     controls.listenToKeyEvents(canvas);
-    scene.add(new THREE.AmbientLight(0xc9edb3, 0.7));
     const ground = new THREE.Mesh(
-        new THREE.CircleGeometry(650, 80),
-        new THREE.MeshBasicMaterial({ color: 0x0a1c13 }),
+        new THREE.PlaneGeometry(2, 2),
+        new THREE.MeshBasicMaterial({ color: 0x263e34 }),
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.35;
+    ground.position.y = -0.12;
     scene.add(ground);
-    const grid = new THREE.GridHelper(900, 90, 0x4c7051, 0x284b35);
+    const grid = new THREE.GridHelper(2, 20, 0x779586, 0x4c6959);
     grid.material.transparent = true;
-    grid.material.opacity = 0.18;
+    grid.material.opacity = 0.42;
     scene.add(grid);
-    const rim = new THREE.Mesh(
-        new THREE.RingGeometry(158, 158.3, 100),
-        new THREE.MeshBasicMaterial({
-            color: 0x56724c,
-            transparent: true,
-            opacity: 0.5,
-            side: THREE.DoubleSide,
-        }),
-    );
-    rim.rotation.x = -Math.PI / 2;
-    rim.position.y = 0.02;
-    scene.add(rim);
     const forest = new THREE.Group();
     scene.add(forest);
-    const starsGeometry = new THREE.BufferGeometry(),
-        starPositions = new Float32Array(700 * 3);
-    const starsRandom = randomFor("forest-fireflies");
-    for (let i = 0; i < 700; i++) {
-        starPositions[i * 3] = (starsRandom() - 0.5) * 430;
-        starPositions[i * 3 + 1] = starsRandom() * 110 + 5;
-        starPositions[i * 3 + 2] = (starsRandom() - 0.5) * 430;
-    }
-    starsGeometry.setAttribute(
-        "position",
-        new THREE.BufferAttribute(starPositions, 3),
-    );
-    const stars = new THREE.Points(
-        starsGeometry,
-        new THREE.PointsMaterial({
-            color: 0xbef277,
-            size: 0.35,
-            transparent: true,
-            opacity: 0.55,
-        }),
-    );
-    scene.add(stars);
     const selection = new THREE.Mesh(
         new THREE.RingGeometry(4.8, 5.2, 40),
         new THREE.MeshBasicMaterial({
-            color: 0xe3ffa9,
+            color: 0xf2bd84,
             side: THREE.DoubleSide,
         }),
     );
@@ -153,6 +118,12 @@ export function createForest(
         dirty = true;
     }
     controls.addEventListener("change", invalidate);
+    function sizePlot() {
+        const size = Math.max(58, extent - 6);
+        ground.scale.setScalar(size);
+        grid.scale.setScalar(size);
+        scene.fog.density = 0.0013 * Math.min(1, 100 / extent);
+    }
     function resize() {
         if (disposed) return;
         const width = Math.max(container.clientWidth, 1),
@@ -164,9 +135,20 @@ export function createForest(
         invalidate();
     }
     function reset() {
-        controls.target.set(0, 8, 0);
-        const distance = Math.max(125, extent * 1.5);
-        camera.position.set(distance * 0.85, distance * 0.72, distance);
+        controls.target.set(0, 7, 0);
+        const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+        const distance = Math.min(
+            controls.maxDistance,
+            Math.max(
+                100,
+                extent /
+                    (halfFov * Math.min(Math.max(camera.aspect, 0.35), 1.05)),
+            ),
+        );
+        const direction = new THREE.Vector3(0.74, 1.05, 0.9).normalize();
+        camera.position
+            .copy(controls.target)
+            .addScaledVector(direction, distance);
         controls.update();
         selection.visible = false;
         invalidate();
@@ -199,7 +181,6 @@ export function createForest(
             composer.setPixelRatio(ratio);
             bloom.enabled = value === "high";
         }
-        stars.visible = !low;
         onStatus(
             low
                 ? "Low power · 24 fps cap"
@@ -246,6 +227,8 @@ export function createForest(
         meshRepos = new Map();
         positions = new Map();
         if (!repos.length) {
+            extent = 65;
+            sizePlot();
             reset();
             return;
         }
@@ -263,8 +246,8 @@ export function createForest(
         );
         const leafDates = new Float64Array(totalLeaves);
         const trunks = new THREE.InstancedMesh(
-            new THREE.CylinderGeometry(0.4, 0.85, 1, 5),
-            new THREE.MeshBasicMaterial({ color: 0x6b8d5a }),
+            new THREE.CylinderGeometry(0.55, 0.95, 1, 6),
+            new THREE.MeshBasicMaterial({ color: 0x8eaa91 }),
             repos.length,
         );
         const leaves = new THREE.InstancedMesh(
@@ -285,7 +268,7 @@ export function createForest(
         let treeIndex = 0,
             leafIndex = 0,
             sectorStart = 0;
-        extent = 70;
+        extent = 46;
         for (const [language, group] of [...groups.entries()].sort(
             (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]),
         )) {
@@ -313,7 +296,7 @@ export function createForest(
                 trunks.setMatrixAt(treeIndex, matrix);
                 meshRepos.get(trunks)[treeIndex++] = repo;
                 color.set(languageColors[language] || "#a5b1a1");
-                color.multiplyScalar(0.85 + random() * 0.35);
+                color.multiplyScalar(0.9 + random() * 0.25);
                 const leafCount = Math.max(1, repo.commits.length);
                 for (let j = 0; j < leafCount; j++) {
                     const y = repo.commits.length
@@ -380,6 +363,7 @@ export function createForest(
                 ),
             );
         }
+        sizePlot();
         forest.updateMatrixWorld(true);
         reset();
     }
@@ -478,7 +462,6 @@ export function createForest(
         if (!paused) {
             motion += delta;
             forest.rotation.y = Math.sin(motion * 0.06) * 0.025;
-            stars.rotation.y = motion * 0.008;
             invalidate();
         }
         controls.autoRotate = orbit && !paused;
@@ -505,6 +488,7 @@ export function createForest(
     document.addEventListener("visibilitychange", visibility);
     const observer = new ResizeObserver(resize);
     observer.observe(container);
+    sizePlot();
     setQuality("auto");
     reset();
     frame = requestAnimationFrame(draw);

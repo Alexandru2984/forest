@@ -30,8 +30,8 @@ async function demo(page) {
 }
 async function loadUser(page, user = "octocat") {
     await page.getByLabel("GitHub username", { exact: true }).fill(user);
-    await page.getByRole("button", { name: "Grow forest" }).click();
-    await expect(page.locator("#profile-title")).toHaveText(`@${user}.`);
+    await page.getByRole("button", { name: "Explore profile" }).click();
+    await expect(page.locator("#profile-title")).toHaveText(`@${user}`);
 }
 test("demo is interactive, has no third-party requests and no JavaScript errors", async ({
     page,
@@ -44,11 +44,26 @@ test("demo is interactive, has no third-party requests and no JavaScript errors"
             external.push(request.url());
     });
     await demo(page);
+    await page.evaluate(() => document.fonts.ready);
+    expect(
+        await page.evaluate(() =>
+            [...document.fonts].some(
+                (font) =>
+                    font.family === "Source Sans 3" && font.status === "loaded",
+            ),
+        ),
+    ).toBe(true);
     await expect(page.locator("canvas")).toBeVisible();
     await expect(page.locator("#scene-fallback")).toBeHidden();
     await expect(page.locator("#snapshot-button")).toBeEnabled();
+    await page.screenshot({ path: "test-results/atlas-desktop.png" });
+    await page.getByLabel("Rendering quality").selectOption("high");
+    await expect(page.locator("#render-status")).toContainText("High detail");
+    await page.getByLabel("Rendering quality").selectOption("low");
+    await expect(page.locator("#render-status")).toContainText("Low power");
+    await page.getByLabel("Rendering quality").selectOption("auto");
     await page
-        .getByRole("button", { name: "Explore project: firefly", exact: true })
+        .getByRole("button", { name: "Details: firefly", exact: true })
         .click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect(
@@ -110,7 +125,7 @@ test("shared views restore language, star and sort filters", async ({
 }) => {
     await mockGitHub(page);
     await page.goto("/?user=octocat&lang=Rust&stars=1000&sort=stars");
-    await expect(page.locator("#profile-title")).toHaveText("@octocat.");
+    await expect(page.locator("#profile-title")).toHaveText("@octocat");
     await expect(page.locator(".repo-card")).toHaveCount(1);
     await expect(page.locator(".repo-name")).toHaveText("firefly");
     await expect(page.locator("#language")).toHaveValue("Rust");
@@ -180,7 +195,7 @@ test("GitHub failures are actionable and preserve the currently shown profile", 
     await expect(page.locator("#status")).toContainText(
         "GitHub API budget exhausted",
     );
-    await expect(page.locator("#profile-title")).toHaveText("The demo forest.");
+    await expect(page.locator("#profile-title")).toHaveText("Demo forest");
     await expect(page.locator(".repo-card")).toHaveCount(16);
     await expect(page.locator("#grow-button")).toBeEnabled();
 });
@@ -193,7 +208,7 @@ test("repository descriptions are text, and dialogs restore keyboard focus", asy
     await demo(page);
     await loadUser(page);
     const trigger = page.getByRole("button", {
-        name: "Explore project: canopy",
+        name: "Details: canopy",
         exact: true,
     });
     await trigger.click();
@@ -221,7 +236,7 @@ test("the collection works when WebGL cannot start", async ({ page }) => {
     await page.getByLabel("Search repositories", { exact: true }).fill("moss");
     await expect(page.locator(".repo-card")).toHaveCount(1);
     await page
-        .getByRole("button", { name: "Explore project: moss", exact: true })
+        .getByRole("button", { name: "Details: moss", exact: true })
         .click();
     await expect(page.locator("#repo-dialog")).toBeVisible();
 });
@@ -268,6 +283,8 @@ for (const [width, height] of [
         await page.setViewportSize({ width, height });
         await demo(page);
         await expect(page.locator("canvas")).toBeVisible();
+        if (width === 375)
+            await page.screenshot({ path: "test-results/atlas-mobile.png" });
         expect(
             await page.evaluate(
                 () => document.documentElement.scrollWidth <= innerWidth + 1,
@@ -300,6 +317,42 @@ test("desktop explorer has no automatic WCAG 2.1 AA accessibility violations", a
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
         .analyze();
     expect(results.violations).toEqual([]);
+});
+
+test("the atlas handles long profile and repository names and switches between grid and list", async ({
+    page,
+}) => {
+    const user = "a".repeat(39),
+        name = `repository-${"x".repeat(89)}`;
+    await mockGitHub(page, [
+        {
+            full_name: `${user}/${name}`,
+            description: "A repository with a long identifier.",
+            language: "TypeScript",
+            stars: 12345,
+            commits: [],
+            commit_status: "not_sampled",
+        },
+    ]);
+    await page.goto("/");
+    await loadUser(page, user);
+    await expect(page.locator(".repo-name")).toHaveText(name);
+    await page.locator("#layout-button").click();
+    await expect(page.locator("#repo-list")).toHaveClass(/list-layout/);
+    await page.setViewportSize({ width: 320, height: 740 });
+    expect(
+        await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+    ).toBe(true);
+    await expect(page.locator("#profile-title")).toHaveText(`@${user}`);
+    await page.locator("#layout-button").click();
+    await expect(page.locator("#repo-list")).not.toHaveClass(/list-layout/);
+    expect(
+        await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+    ).toBe(true);
 });
 
 test("a cached legacy HTML shell upgrades without retaining its session token", async ({
