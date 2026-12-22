@@ -2,7 +2,13 @@
 
 This VPS serves `forest.micutu.com` through Cloudflare and the nginx vhost `/etc/nginx/sites-available/forest.micutu.com`, enabled by a symlink. The backend unit is **code-forest-canary.service** on `127.0.0.1:8089`. Do not confuse it with the generic `code-forest.service` template. The active checkout is `/srv/canary/forest.micutu.com/project`.
 
-## Release procedure
+## Automatic deployment
+
+A push to `main` triggers the host webhook, which fast-forwards this checkout and runs `scripts/deploy.sh`. The script runs `go vet` and the Go tests, builds the commit, checks it on `127.0.0.1:18189`, then replaces the service binary and restarts `code-forest-canary.service`. If the new binary is unhealthy it restores the previous one, kept as `build/code-forest.previous`. Any earlier failure leaves the live service untouched.
+
+The script does not wait for CI, run browser tests or apply `deploy/nginx.conf`. To redeploy the checked-out commit by hand, run `scripts/deploy.sh`; it does nothing if that commit is already live. Follow a run with `journalctl -u webhook-deploy@code-forest.service`.
+
+## Manual release procedure
 
 1. Run `npm ci --ignore-scripts`, `make check`, `make security`, browser tests and `make build`. Build artifacts go under ignored `build/`.
 2. Preview the candidate on a separate loopback port, for example `PORT=18089 ./build/code-forest`. Verify `/health`, `/`, static assets and `/api/`. The binary embeds the HTML, CSS, JavaScript, demo and vendor files, so release files cannot drift during repository edits.
