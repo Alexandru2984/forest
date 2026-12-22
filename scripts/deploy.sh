@@ -15,8 +15,8 @@ candidate=build/code-forest
 next=build/code-forest.next
 previous=build/code-forest.previous
 
-export GOMODCACHE="$PWD/build/.cache/mod" GOCACHE="$PWD/build/.cache/build" GOMAXPROCS=4
-mkdir -p -- "$GOMODCACHE" "$GOCACHE"
+export GOPATH="$PWD/build/.cache/go" GOCACHE="$PWD/build/.cache/build" GOMAXPROCS=4
+mkdir -p -- "$GOPATH" "$GOCACHE"
 
 exec 9>build/.deploy.lock
 flock -n 9 || { echo "Another deployment is already running." >&2; exit 75; }
